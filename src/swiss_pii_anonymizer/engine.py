@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
-from typing import Iterable, Optional
+from dataclasses import dataclass, field
+from typing import Iterable, Mapping, Optional
+
+from .terms import TermReplacement, replace_terms
 
 log = logging.getLogger(__name__)
 
@@ -31,6 +33,7 @@ class Finding:
 class AnonymizeResult:
     text: str
     findings: list[Finding]
+    term_replacements: list[TermReplacement] = field(default_factory=list)
 
 
 def _build_analyzer(flair_model: str):
@@ -97,10 +100,19 @@ def anonymize(
     entities: Optional[Iterable[str]] = None,
     language: str = "de",
     score_threshold: float = 0.35,
+    terms: Optional[Mapping[str, str]] = None,
 ) -> AnonymizeResult:
-    """Erkennt PII und ersetzt sie durch `[ENTITY_TYPE]`-Platzhalter."""
+    """Erkennt PII und ersetzt sie durch `[ENTITY_TYPE]`-Platzhalter.
+
+    `terms` (Name -> Pseudonym, z.B. Firmennamen) werden zuerst ersetzt; die Positionen in `findings`
+    beziehen sich dann auf den Text nach dieser Ersetzung. Siehe `terms.replace_terms`.
+    """
     if not text or not text.strip():
         return AnonymizeResult(text=text or "", findings=[])
+    replaced = replace_terms(text, terms) if terms else None
+    if replaced is not None:
+        text = replaced.text
+    term_hits = replaced.replacements if replaced else []
 
     from presidio_analyzer import RecognizerResult
     from presidio_anonymizer import AnonymizerEngine
@@ -115,7 +127,7 @@ def anonymize(
         score_threshold=score_threshold,
     )
     if not raw_results:
-        return AnonymizeResult(text=text, findings=[])
+        return AnonymizeResult(text=text, findings=[], term_replacements=term_hits)
 
     operators = {
         e: OperatorConfig("replace", {"new_value": f"[{e}]"}) for e in ents
@@ -127,4 +139,4 @@ def anonymize(
         Finding(entity_type=r.entity_type, start=r.start, end=r.end, text=text[r.start : r.end], score=r.score)
         for r in raw_results
     ]
-    return AnonymizeResult(text=result.text, findings=findings)
+    return AnonymizeResult(text=result.text, findings=findings, term_replacements=term_hits)

@@ -82,6 +82,35 @@ if findings:
 Beide Funktionen laden Flair-/spaCy-Modelle lazy beim ersten Aufruf
 (Prozess-weites Singleton) — nachfolgende Aufrufe sind schnell.
 
+## Firmennamen und andere bekannte Begriffe ersetzen
+
+Firmennamen erkennt kein NER-Modell zuverlässig. Wer sie trotzdem verbergen will
+(z.B. Lieferanten in Offerten), gibt die Namen vor. Die Ersetzung ist
+deterministisch (ohne Modell), die Übersetzungstabelle bleibt beim Aufrufer.
+
+```python
+from swiss_pii_anonymizer import anonymize, names_to_pseudonyms, restore_terms, with_legal_form_variants
+
+table = names_to_pseudonyms(["Alpha Software AG", "Beta Systems GmbH"])   # -> Lieferant 1, Lieferant 2
+terms = with_legal_form_variants(table)       # ergänzt "Alpha Software", "Beta Systems"
+terms["alpha.example.org"] = "Lieferant 1"    # weitere Schreibweisen, Domains, Produktnamen
+
+result = anonymize("Alpha Software liefert, Kontakt Maria Muster.", terms=terms)
+# -> "Lieferant 1 liefert, Kontakt [PERSON]."   (result.term_replacements: was wurde ersetzt)
+
+back = {pseudonym: name for name, pseudonym in table.items()}
+restore_terms("Lieferant 1 ist geeignet.", back)   # -> "Alpha Software AG ist geeignet."
+```
+
+Regeln: Gross-/Kleinschreibung egal, beliebiger Leerraum, nur ganze Wörter
+(«Alpha» trifft nicht «Alphabet»), bei Überschneidung gewinnt die längste
+Schreibweise. Kurzformen unter 4 Zeichen werden nicht automatisch ergänzt.
+Ohne PII-Erkennung geht auch `replace_terms(text, terms)` direkt.
+**Grenze:** Nur was in der Liste steht, wird ersetzt. Eine Firma, die sich nur
+über Inhalt verrät (Referenzprojekte, Produktnamen), muss der Aufrufer selbst
+in die Liste aufnehmen. Die Positionen in `findings` beziehen sich bei
+`terms=` auf den Text nach der Ersetzung.
+
 ## Entwicklung
 
 ```bash
