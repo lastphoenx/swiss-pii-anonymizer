@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "swiss-pii-anonymizer"
-version = "0.1.0"
+version = "0.1.1"
 description = "PII-Anonymisierung für deutschsprachige Texte (Presidio + Flair-NER) inkl. Schweizer Identifikatoren (AHV-Nr., IBAN, Telefon)."
 readme = "README.md"
 requires-python = ">=3.10"
